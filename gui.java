@@ -5,7 +5,6 @@ import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
-import java.util.List;
 import java.util.*;
 
 public class gui extends  Formula1ChampionshipManager implements ActionListener {
@@ -49,10 +48,29 @@ public class gui extends  Formula1ChampionshipManager implements ActionListener 
     private  String searchInput;
 
 
+    public static void openAndWait() {
+        java.util.concurrent.CountDownLatch closed = new java.util.concurrent.CountDownLatch(1);
+        javax.swing.SwingUtilities.invokeLater(() -> {
+            try {
+                gui window = new gui();
+                window.frame.addWindowListener(new java.awt.event.WindowAdapter() {
+                    @Override public void windowClosed(java.awt.event.WindowEvent event) {
+                        closed.countDown();
+                    }
+                });
+            } catch (RuntimeException ex) {
+                System.err.println("Unable to open GUI: " + ex.getMessage());
+                closed.countDown();
+            }
+        });
+        try { closed.await(); }
+        catch (InterruptedException ex) { Thread.currentThread().interrupt(); }
+    }
+
     public gui(){
 
         //Table
-        tableModel = new DefaultTableModel(convertData(pointsSort),columnNames);
+        tableModel = readOnlyModel(convertData(pointsSort),columnNames);
         jtable = new JTable(tableModel);
         jtable.setBounds(0,0,800,400);
         panel.add(new JScrollPane(jtable));
@@ -102,14 +120,22 @@ public class gui extends  Formula1ChampionshipManager implements ActionListener 
         frame.add(panel2,BorderLayout.CENTER);
         frame.add(panel3,BorderLayout.SOUTH);
 
-        frame.setSize(800,1000);
+        frame.setTitle("Formula 1 Championship");
+        frame.setSize(900,700);
+        frame.setLocationRelativeTo(null);
         frame.setVisible(true);
-        frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
 
 
     }
 
 
+
+    private DefaultTableModel readOnlyModel(Object[][] rows, String[] columns) {
+        return new DefaultTableModel(rows, columns) {
+            @Override public boolean isCellEditable(int row, int column) { return false; }
+        };
+    }
 
     //GUI methods
 
@@ -145,151 +171,93 @@ public class gui extends  Formula1ChampionshipManager implements ActionListener 
 
             }
         });
-        jtable.setModel(new DefaultTableModel(convertData(posSort),columnNames));
+        jtable.setModel(readOnlyModel(convertData(posSort),columnNames));
     }
 
 
 
 
-    public void generateRandomRace(){
-        j = new JFrame("Add Date");
-        String name = JOptionPane.showInputDialog(j,"Enter date of race (mm-dd-yyyy)");
-        Date date;
-        try{
-            date = new SimpleDateFormat("MM-dd-yyyy").parse(name);
-        } catch (ParseException ex){
-            warning = new JFrame();
-            JOptionPane.showMessageDialog(warning,"Invalid Date format","Alert",JOptionPane.WARNING_MESSAGE);
-            return;
+    private Date requestRaceDate() {
+        if (formula1drivers.isEmpty()) {
+            JOptionPane.showMessageDialog(frame, "Add drivers first.");
+            return null;
         }
+        String value = JOptionPane.showInputDialog(frame, "Enter date of race (mm-dd-yyyy)");
+        if (value == null) return null;
+        try { return parseRaceDate(value.trim()); }
+        catch (ParseException e) {
+            JOptionPane.showMessageDialog(frame, "Invalid date format", "Alert", JOptionPane.WARNING_MESSAGE);
+            return null;
+        }
+    }
+
+    public void generateRandomRace(){
+        Date date = requestRaceDate();
+        if (date == null) return;
         ArrayList<Formula1Driver> random = new ArrayList<>(formula1drivers);
         Collections.shuffle(random);
-        int i = 0;
-        for(Formula1Driver f1 : random){
-            for(Formula1Driver f : formula1drivers){
-                if(f.getDriverName().equals(f1.getDriverName())){
-                    f.setNoOfRaces(f.getNoOfRaces() + 1 );
-                    f.addPositions(i);
-                    f.calculatePoints();
-                    sortDrivers();
-                    i++;
-                }
-            }
-        }
-        races.add(new Race(date,random));
-        System.out.println("Race succesfully added");
+        recordRace(date, random);
+        refreshStandings();
+    }
+
+    // Keep the original weighted starting-position approach, renormalised
+    // when fewer than nine drivers are registered.
+    static ArrayList<Formula1Driver> probabilityOrder(ArrayList<Formula1Driver> drivers, Random random) {
+        ArrayList<Formula1Driver> starting = new ArrayList<>(drivers);
+        Collections.shuffle(starting, random);
+        if (starting.isEmpty()) return starting;
+        int[] weights = {40, 30, 10, 10, 2, 2, 2, 2, 2};
+        int total = 0;
+        for (int i = 0; i < Math.min(weights.length, starting.size()); i++) total += weights[i];
+        int draw = random.nextInt(total);
+        int winnerIndex = 0;
+        while (draw >= weights[winnerIndex]) draw -= weights[winnerIndex++];
+        Formula1Driver winner = starting.remove(winnerIndex);
+        Collections.shuffle(starting, random);
+        starting.add(0, winner);
+        return starting;
     }
 
     public void generateProbablisticRace(){
-        j = new JFrame("Add Date");
-        String name = JOptionPane.showInputDialog(j,"Enter date of race (mm-dd-yyyy)");
-        Date date;
-        try{
-            date = new SimpleDateFormat("MM-dd-yyyy").parse(name);
-        } catch (ParseException ex){
-            warning = new JFrame();
-            JOptionPane.showMessageDialog(warning,"Invalid Date format","Alert",JOptionPane.WARNING_MESSAGE);
-            return;
-        }
-        ArrayList<Formula1Driver> randomStartingPoints = new ArrayList<>(formula1drivers);
-        Collections.shuffle(randomStartingPoints);
-        //display starting positions
+        Date date = requestRaceDate();
+        if (date == null) return;
+        recordRace(date, probabilityOrder(formula1drivers, new Random()));
+        refreshStandings();
+    }
 
-        for(Formula1Driver f1 :randomStartingPoints){
-            System.out.println(f1.getDriverName());
-        }
-
-        Integer[] value = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-                2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
-                3, 3, 3, 3, 3, 3, 3, 3, 3, 3,4, 4, 4, 4, 4, 4, 4, 4, 4, 4,5,5,6,6,7,7,8,8,9,9};
-
-        List<Integer> l = Arrays.asList(value);
-        Collections.shuffle(l);
-
-
-        Formula1Driver firstplace = null;
-
-        Random r = new Random();
-        int pos = r.nextInt(value.length);
-        int p = l.get(pos);
-
-        switch(p){
-            case(1):
-                firstplace = randomStartingPoints.get(0);
-                break;
-            case(2):
-                firstplace = randomStartingPoints.get(1);
-                break;
-            case(3):
-                firstplace = randomStartingPoints.get(2);
-                break;
-            case(4):
-                firstplace = randomStartingPoints.get(3);
-                break;
-            case(5):
-                firstplace = randomStartingPoints.get(4);
-                break;
-            case(6):
-                firstplace = randomStartingPoints.get(5);
-                break;
-            case(7):
-                firstplace = randomStartingPoints.get(6);
-                break;
-            case(8):
-                firstplace = randomStartingPoints.get(7);
-                break;
-            case(9):
-                firstplace = randomStartingPoints.get(8);
-                break;
-        }
-
-
-        randomStartingPoints.remove(firstplace);
-        ArrayList<Formula1Driver> finalPos = new ArrayList<>(randomStartingPoints);
-        Collections.shuffle(finalPos);
-        ArrayList<Formula1Driver> firstPos = new ArrayList<>();
-        finalPos.add(firstplace);
-        firstPos.addAll(finalPos);
-
-        System.out.println("\n------------------------------------------------------------------------------------------");
-
-        for(Formula1Driver f1 :firstPos){
-            System.out.println(f1.getDriverName());
-        }
-
-        races.add(new Race(date,firstPos));
-        System.out.println("Race succesfully added");
+    private void refreshStandings() {
+        checkBox.setSelected(false);
+        rb1.setEnabled(true);
+        rb2.setEnabled(true);
+        rb2.setSelected(true);
+        jtable.setModel(readOnlyModel(convertData(pointsSort), columnNames));
     }
 
     public void searchDriver(){
-        searchInput= text.getText();
-        for(Formula1Driver f1 : formula1drivers){
-            if(f1.getDriverName().equalsIgnoreCase(searchInput)){
-                driverLabel.setText(f1.getDriverName());
-                Object[][] data = new Object[races.size()][2];
-                int i = 0;
-                for(Race r : races){
-                    for(Formula1Driver f : r.getRacers()){
-                        if(f.getDriverName().equals(f1.getDriverName())){
-                            data[i][0] = r.getDate();
-                            data[i][1] = (r.getRacers().indexOf(f) + 1 );
-                            i++;
-                        }
-                    }
-
+        searchInput = text.getText().trim();
+        ArrayList<Object[]> rows = new ArrayList<>();
+        for (Race r : races) {
+            for (int i = 0; i < r.getRacers().size(); i++) {
+                if (r.getRacers().get(i).getDriverName().equalsIgnoreCase(searchInput)) {
+                    rows.add(new Object[]{r.getDate(), i + 1});
                 }
-                text.setText("");
-                driver = new JFrame("Driver Info");
-                driverModel = new DefaultTableModel(data,driverColumn);
-                driverTable = new JTable(driverModel);
-                driver.add(new JScrollPane(driverTable));
-                driver.setSize(300,300);
-                driver.setVisible(true);
-                return;
             }
         }
-        driverLabel.setText("Invalid input");
+        rows.sort(Comparator.comparing(row -> (Date) row[0]));
+        boolean registered = formula1drivers.stream().anyMatch(d -> d.getDriverName().equalsIgnoreCase(searchInput));
         text.setText("");
+        if (!registered && rows.isEmpty()) {
+            driverLabel.setText("Driver not found");
+            return;
+        }
+        driverLabel.setText(searchInput);
+        driver = new JFrame("Driver Info");
+        driverModel = readOnlyModel(rows.toArray(new Object[0][]), driverColumn);
+        driverTable = new JTable(driverModel);
+        driver.add(new JScrollPane(driverTable));
+        driver.setSize(400,300);
+        driver.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
+        driver.setVisible(true);
     }
 
     public void showRaces(){
@@ -310,12 +278,12 @@ public class gui extends  Formula1ChampionshipManager implements ActionListener 
         for(Race r : dateSorted){
             ArrayList<Formula1Driver> racers = r.getRacers();
             data[i][0] = r.getDate();
-            data[i][1] = racers.get(0).getDriverName();
-            data[i][2] = racers.get(1).getDriverName();
-            data[i][3] = racers.get(2).getDriverName();
+            data[i][1] = racers.size() > 0 ? racers.get(0).getDriverName() : "-";
+            data[i][2] = racers.size() > 1 ? racers.get(1).getDriverName() : "-";
+            data[i][3] = racers.size() > 2 ? racers.get(2).getDriverName() : "-";
             i++;
         }
-        jtable.setModel(new DefaultTableModel(data,raceColumn));
+        jtable.setModel(readOnlyModel(data,raceColumn));
     }
 
 
@@ -336,18 +304,18 @@ public class gui extends  Formula1ChampionshipManager implements ActionListener 
             }else if (checkBox.isSelected() == false){
                 rb1.setEnabled(true);
                 rb2.setEnabled(true);
-                jtable.setModel(new DefaultTableModel(convertData(pointsSort),columnNames));
+                jtable.setModel(readOnlyModel(convertData(pointsSort),columnNames));
             }
         }else if(e.getSource() == search){
             searchDriver();
         }else if(e.getSource() == rb1){
             ArrayList<Formula1Driver> duplicate = new ArrayList<>(pointsSort);
             Collections.reverse(duplicate);
-            jtable.setModel(new DefaultTableModel(convertData(duplicate),columnNames));
+            jtable.setModel(readOnlyModel(convertData(duplicate),columnNames));
         }else if(e.getSource() == rb2){
-            jtable.setModel(new DefaultTableModel(convertData(pointsSort),columnNames));
+            jtable.setModel(readOnlyModel(convertData(pointsSort),columnNames));
         }else if(e.getSource() == refresh){
-            jtable.setModel(new DefaultTableModel(convertData(pointsSort),columnNames));
+            jtable.setModel(readOnlyModel(convertData(pointsSort),columnNames));
             checkBox.setSelected(false);
             rb1.setEnabled(true);
             rb2.setEnabled(true);

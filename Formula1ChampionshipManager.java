@@ -1,5 +1,4 @@
 import java.io.*;
-import java.text.Normalizer;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.*;
@@ -9,12 +8,12 @@ public class Formula1ChampionshipManager implements ChampionshipManager   {
 
     protected static ArrayList<Formula1Driver> formula1drivers = new ArrayList<Formula1Driver>();
     protected static ArrayList<Race> races = new ArrayList<>();
-    protected static ArrayList<Formula1Driver> pointsSort;  // stores drivers ordered by points
+    protected static ArrayList<Formula1Driver> pointsSort = new ArrayList<>();  // stores drivers ordered by points
 
 
 
 
-    private Scanner s = new Scanner(System.in);
+    protected static final Scanner s = new Scanner(System.in);
     private String input;
 
 
@@ -38,21 +37,39 @@ public class Formula1ChampionshipManager implements ChampionshipManager   {
     @Override
     public void addnewDriver(){                                                              //Create a new driver
         System.out.println("Input driver's name");
-        String name  = s.next();
+        String name  = s.nextLine().trim();
         System.out.println("Input driver's location");
-        String location = s.next();
+        String location = s.nextLine().trim();
         System.out.println("Input driver's team");
-        String team = s.next();
+        String team = s.nextLine().trim();
+        if (name.isEmpty() || location.isEmpty() || team.isEmpty()) {
+            System.out.println("Driver details cannot be blank");
+            return;
+        }
+        for (Formula1Driver existing : formula1drivers) {
+            if (existing.getDriverName().equalsIgnoreCase(name) || existing.getDriverTeam().equalsIgnoreCase(team)) {
+                System.out.println("Driver name or team already exists");
+                return;
+            }
+        }
         int positions[] = new int[10];
         int races =0;
         while(true){
             System.out.println("Choose position from 1 - 10");
-            int position = s.nextInt();
+            int position = readInt();
+            if (position < 1 || position > 10) {
+                System.out.println("Position must be between 1 and 10");
+                continue;
+            }
             System.out.println("Enter the number of times position " + position + " was obtained.");
-            int times = s.nextInt();
+            int times = readInt();
+            if (times < 0) {
+                System.out.println("Number of finishes must be a non-negative integer");
+                continue;
+            }
             positions[position -1] = times;
             System.out.println("Do you wish to continue yes/no");
-            input = s.next();
+            input = s.nextLine().trim();
             if(input.equalsIgnoreCase("no") || input.equalsIgnoreCase("n")){
                 break;
             }else if(input.equalsIgnoreCase("yes") || input.equalsIgnoreCase("y")){
@@ -68,7 +85,7 @@ public class Formula1ChampionshipManager implements ChampionshipManager   {
         System.out.println("Team: " + team);
 
         System.out.println("Add driver to championship (yes/no)");
-        input = s.next();
+        input = s.nextLine().trim();
         if(input.equalsIgnoreCase("yes") || input.equalsIgnoreCase("y")){
             Formula1Driver driverAdded = new Formula1Driver(name,location,team,races,positions);
             formula1drivers.add(driverAdded); // add driver to list
@@ -82,18 +99,43 @@ public class Formula1ChampionshipManager implements ChampionshipManager   {
 
     }
 
+    private int readInt() {
+        try { return Integer.parseInt(s.nextLine().trim()); }
+        catch (NumberFormatException e) { return -1; }
+    }
+
+    protected static Date parseRaceDate(String value) throws ParseException {
+        if (value == null || !value.matches("\\d{2}-\\d{2}-\\d{4}"))
+            throw new ParseException("Expected MM-dd-yyyy", 0);
+        SimpleDateFormat format = new SimpleDateFormat("MM-dd-yyyy");
+        format.setLenient(false);
+        return format.parse(value);
+    }
+
+    protected void recordRace(Date date, ArrayList<Formula1Driver> finishers) {
+        if (finishers.isEmpty()) return;
+        for (int i = 0; i < finishers.size(); i++) {
+            Formula1Driver driver = finishers.get(i);
+            driver.setNoOfRaces(driver.getNoOfRaces() + 1);
+            driver.addPositions(i);
+            driver.calculatePoints();
+        }
+        races.add(new Race(date, finishers));
+        sortDrivers();
+    }
+
     @Override
     public void removeDriver() {                                                       //Delete a driver and the team that the driver belongs to from the Formula 1 championship.
         System.out.println("Select driver to delete");
         printDriverList();
-        String delete = s.next();
+        String delete = s.nextLine().trim();
         for(Formula1Driver f1 : formula1drivers){
             if (f1.getDriverName().toLowerCase().equals(delete.toLowerCase())){
                     System.out.println("Do you wish to delete: "  + f1.getDriverName());
                     System.out.println("Enter yes/no");
-                    String option = s.next();
+                    String option = s.nextLine().trim();
 
-                    if(option.toLowerCase().equals("yes")){
+                    if(option.equalsIgnoreCase("yes") || option.equalsIgnoreCase("y")){
                         formula1drivers.remove(f1);
                         System.out.println("------------------------------------------------------------------------------");
                         System.out.println(f1.getDriverName() + " was successfully deleted");
@@ -111,7 +153,7 @@ public class Formula1ChampionshipManager implements ChampionshipManager   {
         sortDrivers();
         System.out.println("Select driver to statistics of ");
         printDriverList();
-        input = s.next();
+        input = s.nextLine().trim();
         for (Formula1Driver f1 : formula1drivers) {
             if (f1.getDriverName().toLowerCase().equals(input.toLowerCase())) {
                 System.out.println("name: " + f1.getDriverName());
@@ -126,13 +168,20 @@ public class Formula1ChampionshipManager implements ChampionshipManager   {
     public void changeDriver(){                                                       //Change the driver for an existing constructor team
         System.out.println("Select team to change driver  ");
         printDriverList();
-        input = s.next();
+        input = s.nextLine().trim();
         for(Formula1Driver f1 : formula1drivers) {
             if (f1.getDriverName().toLowerCase().equals(input.toLowerCase()) || f1.getDriverTeam().toLowerCase().equals(input.toLowerCase())) {   // user can enter either driver name or team name
                 System.out.println("Set new driver for team  " + f1.getDriverTeam());
-                input = s.next();
-                f1.setDriverName(input);
+                input = s.nextLine().trim();
+                if (input.isEmpty() || formula1drivers.stream().anyMatch(d -> d.getDriverName().equalsIgnoreCase(input))) {
+                    System.out.println("Invalid or duplicate driver name");
+                    return;
+                }
+                // A replacement driver starts with independent statistics.
+                Formula1Driver replacement = new Formula1Driver(input, f1.getDriverLocation(), f1.getDriverTeam(), 0, new int[10]);
+                formula1drivers.set(formula1drivers.indexOf(f1), replacement);
                 sortDrivers();
+                return;
             }
         }
     }
@@ -154,10 +203,10 @@ public class Formula1ChampionshipManager implements ChampionshipManager   {
     @Override
     public void addacompletedRace() {                                                         //Add a race completed with its date and the positions that all the drivers achieved.
         System.out.println("Enter date of race in mm-dd-yyyy format: ");
-        String dateInput = s.next();
+        String dateInput = s.nextLine().trim();
         Date date;
         try{
-            date = new SimpleDateFormat("MM-dd-yyyy").parse(dateInput);
+            date = parseRaceDate(dateInput);
         }catch (ParseException ex){
             System.out.println("Invalid Date Format");
             return;
@@ -165,6 +214,7 @@ public class Formula1ChampionshipManager implements ChampionshipManager   {
 
 
 
+        if (formula1drivers.isEmpty()) { System.out.println("Add drivers first"); return; }
         int i = 0;
         ArrayList<Formula1Driver> f1copy = new ArrayList<>(formula1drivers);
         ArrayList<Formula1Driver> racesPos = new ArrayList<>();
@@ -173,7 +223,7 @@ public class Formula1ChampionshipManager implements ChampionshipManager   {
                 System.out.println(drivers.getDriverName());
             }
             System.out.println("Enter driver who won position: " + (i+1));
-            input = s.next();
+            input = s.nextLine().trim();
             Formula1Driver selectedDriver = null;
             for(Formula1Driver f1 : formula1drivers){
                 if(f1.getDriverName().toLowerCase().equals(input.toLowerCase()) && f1copy.contains(f1)){ //Checks if driver is in the league with a set position
@@ -183,11 +233,7 @@ public class Formula1ChampionshipManager implements ChampionshipManager   {
             if(selectedDriver == null || formula1drivers.contains(selectedDriver) == false){
                 System.out.println("Invalid Input");
             }else{
-                selectedDriver.setNoOfRaces(selectedDriver.getNoOfRaces()+1);
-                selectedDriver.addPositions(i);
-                selectedDriver.calculatePoints();
                 racesPos.add(selectedDriver);
-                sortDrivers();  // sorting driver after updating list
                 f1copy.removeIf(Formula1Driver -> Formula1Driver.getDriverName().equalsIgnoreCase(input));
                 i++;
 
@@ -197,81 +243,44 @@ public class Formula1ChampionshipManager implements ChampionshipManager   {
 
             }
         }
-        races.add(new Race(date,racesPos));
+        recordRace(date, racesPos);
     }
 
     @Override
     public void saveData() throws IOException{                                                  //Saving in a file of all the information entered by the user so far.
 
-            FileOutputStream f = new FileOutputStream(new File("F1Championship.txt"));
-            ObjectOutputStream o = new ObjectOutputStream(f);
-
-            for(Formula1Driver f1 : formula1drivers){
-                o.writeObject(f1);
-            }
-
-            FileOutputStream fr = new FileOutputStream(new File("Race.txt"));
-            ObjectOutputStream or = new ObjectOutputStream(fr);
-
-            for(Race r : races){
-                or.writeObject(r);
-            }
-
-
-            o.flush();
-            f.close();
-            o.close();
-
-
-            or.flush();
-            fr.close();
-            or.close();
-
-
+        try (ObjectOutputStream out = new ObjectOutputStream(new FileOutputStream("F1Championship.txt"))) {
+            for (Formula1Driver driver : formula1drivers) out.writeObject(driver);
+        }
+        try (ObjectOutputStream out = new ObjectOutputStream(new FileOutputStream("Race.txt"))) {
+            for (Race race : races) out.writeObject(race);
+        }
+        System.out.println("Championship saved successfully");
     }
     @Override
     public void loadData() throws  IOException,ClassNotFoundException{                                 //Load saved file
-        FileInputStream fi = new FileInputStream("F1Championship.txt");
-        ObjectInputStream oi = new ObjectInputStream(fi);
-
-        for(;;){
-            try{
-                Formula1Driver f1 =    (Formula1Driver) oi.readObject();
-                formula1drivers.add(f1);
-            }catch(EOFException e ){
-                break;
-
+        ArrayList<Formula1Driver> loadedDrivers = new ArrayList<>();
+        ArrayList<Race> loadedRaces = new ArrayList<>();
+        try (ObjectInputStream in = new ObjectInputStream(new FileInputStream("F1Championship.txt"))) {
+            while (true) {
+                try { loadedDrivers.add((Formula1Driver) in.readObject()); }
+                catch (EOFException e) { break; }
             }
         }
-        fi.close();
-        oi.close();
-
-
-        System.out.println("\nDrivers Loaded Successfully");
-
-
-        FileInputStream fir = new FileInputStream("Race.txt");
-        ObjectInputStream oir = new ObjectInputStream(fir);
-
-        for(;;){
-            try{
-                Race r =    (Race) oir.readObject();
-                races.add(r);
-            }catch(EOFException e ){
-                break;
-
+        if (new File("Race.txt").exists()) {
+            try (ObjectInputStream in = new ObjectInputStream(new FileInputStream("Race.txt"))) {
+                while (true) {
+                    try { loadedRaces.add((Race) in.readObject()); }
+                    catch (EOFException e) { break; }
+                }
             }
         }
-        fir.close();
-        oir.close();
-
-
-        System.out.println("Races Loaded Successfully");
-        System.out.println("\n---------------------------");
-
-        sortDrivers();  // sorts driver after updating the list
-
-
+        formula1drivers.clear();
+        formula1drivers.addAll(loadedDrivers);
+        races.clear();
+        races.addAll(loadedRaces);
+        sortDrivers();
+        System.out.println("Drivers and races loaded successfully");
     }
 
 

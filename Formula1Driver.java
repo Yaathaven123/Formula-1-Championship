@@ -1,4 +1,5 @@
 public class Formula1Driver  extends  Driver   {
+    private static final long serialVersionUID = -8796889385362412497L;
      private int[] positions = new int[10]; // number of times 1st,2nd and 3rd
      private int points;
      private int noOfRaces;
@@ -8,14 +9,14 @@ public class Formula1Driver  extends  Driver   {
     public Formula1Driver(String driverName, String driverLocation, String driverTeam,int noOfRaces,int[] positions) {
         super(driverName, driverLocation, driverTeam);
         this.noOfRaces = noOfRaces;
-        this.positions = positions;
+        this.positions = positions.clone();
         calculatePoints();
     }
 
 
     //setter
      public void addPositions(int pos){
-         this.positions[pos] += 1;
+         if (pos >= 0 && pos < positions.length) this.positions[pos] += 1;
      }
      public void setPoints(int points)
      {
@@ -56,7 +57,7 @@ public class Formula1Driver  extends  Driver   {
 
     public String toString(){
         return super.toString() +
-                "positions=" + positions +
+                "positions=" + java.util.Arrays.toString(positions) +
                 "points=" + points +
                 "no. of races=" + noOfRaces;
 

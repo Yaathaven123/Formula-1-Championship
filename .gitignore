@@ -1,0 +1,8 @@
+*.class
+build/
+out/
+.idea/
+*.iml
+.DS_Store
+F1Championship.txt
+Race.txt

@@ -2,6 +2,7 @@ import java.io.Serializable;
 
 //creating an abstract class
 abstract public class Driver  implements Serializable  {
+    private static final long serialVersionUID = -5871742654054165301L;
     private String driverName;
     private String driverLocation;
     private String driverTeam;

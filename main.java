@@ -6,7 +6,7 @@ import java.util.*;
 public class main {
 
     public static void main(String[] args) throws IOException, ClassNotFoundException {
-        Scanner s = new Scanner(System.in);
+        Scanner s = Formula1ChampionshipManager.s;
         String input;
 
         Formula1ChampionshipManager f1manager = new Formula1ChampionshipManager();
@@ -23,7 +23,8 @@ public class main {
 
         do{
             f1manager.displayMenu();
-            input = s.next();
+            if (!s.hasNextLine()) break;
+            input = s.nextLine().trim();
             switch (input){
                 case("1"):
                     f1manager.addnewDriver();
@@ -47,9 +48,10 @@ public class main {
                     f1manager.saveData();
                     break;
                 case("8"):
-                    new gui();
+                    gui.openAndWait();
                     break;
-
+                case "9": break;
+                default: System.out.println("Invalid option");
             }
         }while(!input.equals("9"));
 
